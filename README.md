@@ -25,16 +25,13 @@ The Business Operations AI Agent automates business operations using Python, Fas
 - Pytest
 - Requests
 ## Installation
-bash
 python -m venv venv
 venv\Scripts\activate
 ## Run Application
-bash
 uvicorn app.main:app --reload
 ## Swagger Documentation
 http://127.0.0.1:8000/docs
 ## Run Tests
-bash
 pytest tests -v
 ## Approval Workflow
 Email and CRM actions require human approval before mock execution.
