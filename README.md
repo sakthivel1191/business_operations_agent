@@ -32,7 +32,7 @@ uvicorn app.main:app --reload
 ## Swagger Documentation
 http://127.0.0.1:8000/docs
 ## Run Tests
-pytest tests -v
+python -m pytest -v
 ## Approval Workflow
 Email and CRM actions require human approval before mock execution.
 ## Database
