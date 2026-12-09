@@ -20,10 +20,11 @@ TOOL_DESCRIPTION = {
     }
 }
 
+
 def query_sales_db(month, region=None):
 
     query = """
-        SELECT region, SUM(amount) AS total_sales
+        SELECT region, SUM(total_sales) AS total_sales
         FROM sales
         WHERE month = %s
     """

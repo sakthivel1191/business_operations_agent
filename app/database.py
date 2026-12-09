@@ -2,7 +2,7 @@
 import psycopg2
 import os
 from dotenv import load_dotenv
-from psycopg2.extras import RealDictCursor, Json
+from psycopg2.extras import RealDictCursor
 
 load_dotenv()
 

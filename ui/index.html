@@ -1,45 +1,41 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Business Operations AI Agent</title>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-    <h1>Business Operations AI Agent</h1>
+    <div class="container">
 
-    <textarea id="goal" rows="5" cols="60"
-        placeholder="Enter your business goal"></textarea>
+        <h1>Business Operations AI Agent</h1>
+        <p>Enter your business goal below</p>
 
-    <br><br>
+        <textarea id="goal" placeholder="Example: What were the sales in March?"></textarea>
 
-    <button onclick="runAgent()">Run Agent</button>
+        <button id="runButton" onclick="runAgent()">Run Agent</button>
 
-    <h3>Agent Response</h3>
+        <h2>Agent Activity Timeline</h2>
+        <div id="timeline"></div>
 
-    <pre id="result"></pre>
+        <div id="approval"></div>
 
-    <script>
-        async function runAgent() {
+        <h2>Final Answer</h2>
+        <div id="answer"></div>
 
-            const goal = document.getElementById("goal").value;
+        <div class="summary">
+            <p>Total Tokens: <span id="tokens">0</span></p>
+            <p>Estimated Cost: <span id="cost">Not available</span></p>
+        </div>
 
-            const response = await fetch("http://127.0.0.1:8000/run", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    goal: goal
-                })
-            });
+        <p id="status"></p>
 
-            const data = await response.json();
+    </div>
 
-            document.getElementById("result").textContent =
-                JSON.stringify(data, null, 2);
-        }
-    </script>
+    <script src="script.js"></script>
 
 </body>
 </html>

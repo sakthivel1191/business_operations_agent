@@ -9,7 +9,12 @@ from openai import OpenAI
 
 from tools.registry import TOOL_REGISTRY
 from app.database import get_connection
-from app.guards import check_input, check_output
+from app.guards import (
+    check_input,
+    check_output,
+    check_user_input,
+    log_guard
+)
 from app.audit import save_step
 from app.approval import create_pending_action
 
@@ -165,10 +170,18 @@ def get_tool_result(tool_name, arguments):
     try:
         result = tool_function(**arguments)
 
-        if not check_output(result):
+        output_ok, output_reason = check_output(result)
+
+        if not output_ok:
             return {
                 "success": False,
-                "error": "Tool output rejected by guard"
+                "error": output_reason
+            }
+
+        if result.get("success") is False:
+            return {
+                "success": False,
+                "error": result.get("error", "Tool execution failed")
             }
 
         return {
@@ -201,20 +214,24 @@ def execute_tool(
 
     risk = tool_info["risk"]
 
-    if not check_input(tool_name, arguments):
+    input_ok, input_reason = check_input(tool_name, arguments)
+
+    if not input_ok:
+        log_guard(run_id, "BLOCKED", input_reason)
+
         save_step(
             run_id,
             "Input rejected by guard",
             tool_name,
             arguments,
-            {"error": "Input rejected"},
+            {"error": input_reason},
             state["tokens"],
             "BLOCKED"
         )
 
         return {
             "success": False,
-            "error": "Input rejected by guard"
+            "error": input_reason
         }
 
     if risk in ["WRITE", "SEND_DELETE"]:
@@ -277,12 +294,16 @@ def run_agent_loop(run_id, state):
         current_tokens = estimate_tokens(messages)
 
         if total_tokens + current_tokens > TOKEN_BUDGET:
+            state["tokens"] = total_tokens
+            state["final_answer"] = "Agent token budget reached."
+            save_agent_state(run_id, state)
             update_run_status(run_id, "TOKEN_LIMIT_REACHED")
 
             return {
                 "run_id": run_id,
                 "status": "TOKEN_LIMIT_REACHED",
-                "message": "Agent token budget reached"
+                "message": "Agent token budget reached",
+                "tokens": total_tokens
             }
 
         response = client.chat.completions.create(
@@ -320,19 +341,24 @@ def run_agent_loop(run_id, state):
         state["messages"] = messages
 
         if total_tokens > TOKEN_BUDGET:
+            state["final_answer"] = "Agent token budget reached."
             save_agent_state(run_id, state)
             update_run_status(run_id, "TOKEN_LIMIT_REACHED")
 
             return {
                 "run_id": run_id,
                 "status": "TOKEN_LIMIT_REACHED",
-                "message": "Agent token budget reached"
+                "message": "Agent token budget reached",
+                "tokens": total_tokens
             }
 
         if not assistant_message.tool_calls:
             final_answer = assistant_content
 
             state["messages"] = messages
+            state["tokens"] = total_tokens
+            state["final_answer"] = final_answer
+
             save_agent_state(run_id, state)
             update_run_status(run_id, "COMPLETED")
 
@@ -383,6 +409,8 @@ def run_agent_loop(run_id, state):
 
             save_agent_state(run_id, state)
 
+    state["final_answer"] = "Maximum agent iterations reached."
+    save_agent_state(run_id, state)
     update_run_status(run_id, "MAX_ITERATIONS_REACHED")
 
     return {
@@ -393,20 +421,76 @@ def run_agent_loop(run_id, state):
     }
 
 
-def execute_agent(user_input):
-    if not user_input or not user_input.strip():
+def prepare_agent_run(user_input):
+
+    if not isinstance(user_input, str) or not user_input.strip():
         return {
             "status": "FAILED",
             "message": "Please enter a valid question"
         }
 
-    if not check_input("user_input", {"text": user_input}):
-        return {
-            "status": "BLOCKED",
-            "message": "Input rejected by guard"
-        }
+    input_ok, input_reason = check_user_input(user_input)
 
     run_id = create_run()
+
+    if not input_ok:
+        state = {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": user_input
+                }
+            ],
+            "tokens": 0,
+            "pending_action_id": None,
+            "pending_tool": None,
+            "pending_arguments": None,
+            "pending_tool_call_id": None,
+            "final_answer": input_reason
+        }
+
+        save_agent_state(run_id, state)
+        log_guard(run_id, "BLOCKED", input_reason)
+        update_run_status(run_id, "BLOCKED")
+
+        return {
+            "run_id": run_id,
+            "status": "BLOCKED",
+            "message": input_reason,
+            "tokens": 0
+        }
+
+    input_ok, input_reason = check_input(
+        "user_input",
+        {"text": user_input}
+    )
+
+    if not input_ok:
+        state = {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": user_input
+                }
+            ],
+            "tokens": 0,
+            "pending_action_id": None,
+            "pending_tool": None,
+            "pending_arguments": None,
+            "pending_tool_call_id": None,
+            "final_answer": input_reason
+        }
+
+        save_agent_state(run_id, state)
+        log_guard(run_id, "BLOCKED", input_reason)
+        update_run_status(run_id, "BLOCKED")
+
+        return {
+            "run_id": run_id,
+            "status": "BLOCKED",
+            "message": input_reason,
+            "tokens": 0
+        }
 
     messages = [
         {
@@ -425,10 +509,49 @@ def execute_agent(user_input):
         "pending_action_id": None,
         "pending_tool": None,
         "pending_arguments": None,
-        "pending_tool_call_id": None
+        "pending_tool_call_id": None,
+        "final_answer": None
     }
 
     save_agent_state(run_id, state)
+
+    return {
+        "run_id": run_id,
+        "status": "RUNNING",
+        "tokens": 0
+    }
+
+
+def run_agent_background(run_id):
+    try:
+        state, run_status = load_agent_state(run_id)
+
+        if not state or run_status != "RUNNING":
+            return
+
+        run_agent_loop(run_id, state)
+
+    except Exception as error:
+        update_run_status(run_id, "FAILED")
+
+        state, status = load_agent_state(run_id)
+
+        if state:
+            state["final_answer"] = str(error)
+            save_agent_state(run_id, state)
+
+
+def execute_agent(user_input):
+    prepared = prepare_agent_run(user_input)
+
+    if not prepared.get("run_id"):
+        return prepared
+
+    if prepared.get("status") == "BLOCKED":
+        return prepared
+
+    run_id = prepared["run_id"]
+    state, status = load_agent_state(run_id)
 
     return run_agent_loop(run_id, state)
 
@@ -486,6 +609,7 @@ def resume_agent(run_id, approved):
         state["pending_tool"] = None
         state["pending_arguments"] = None
         state["pending_tool_call_id"] = None
+        state["final_answer"] = "Action rejected by reviewer."
 
         save_agent_state(run_id, state)
         update_run_status(run_id, "REJECTED")
@@ -568,3 +692,17 @@ def resume_agent(run_id, approved):
     update_run_status(run_id, "RUNNING")
 
     return run_agent_loop(run_id, state)
+
+
+def resume_agent_background(run_id, approved):
+    try:
+        return resume_agent(run_id, approved)
+
+    except Exception as error:
+        update_run_status(run_id, "FAILED")
+
+        state, status = load_agent_state(run_id)
+
+        if state:
+            state["final_answer"] = str(error)
+            save_agent_state(run_id, state)

@@ -6,7 +6,9 @@ from tools.update_crm import update_crm
 from tools.generate_report import generate_report
 from tools.fetch_live_data import fetch_live_data
 
+
 TOOL_REGISTRY = {
+
     "query_sales_db": {
         "description": "Get sales information from the PostgreSQL database using month and region.",
         "schema": {
@@ -21,7 +23,8 @@ TOOL_REGISTRY = {
                     "description": "Optional sales region"
                 }
             },
-            "required": ["month"]
+            "required": ["month"],
+            "additionalProperties": False
         },
         "risk": "READ",
         "function": query_sales_db
@@ -32,12 +35,13 @@ TOOL_REGISTRY = {
         "schema": {
             "type": "object",
             "properties": {
-                "query": {
+                "question": {
                     "type": "string",
                     "description": "Question to search"
                 }
             },
-            "required": ["query"]
+            "required": ["question"],
+            "additionalProperties": False
         },
         "risk": "READ",
         "function": search_knowledge_base
@@ -48,11 +52,18 @@ TOOL_REGISTRY = {
         "schema": {
             "type": "object",
             "properties": {
-                "recipient": {"type": "string"},
-                "subject": {"type": "string"},
-                "body": {"type": "string"}
+                "recipient": {
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                },
+                "body": {
+                    "type": "string"
+                }
             },
-            "required": ["recipient", "subject", "body"]
+            "required": ["recipient", "subject", "body"],
+            "additionalProperties": False
         },
         "risk": "SEND_DELETE",
         "function": draft_email
@@ -63,25 +74,39 @@ TOOL_REGISTRY = {
         "schema": {
             "type": "object",
             "properties": {
-                "customer_id": {"type": "string"},
-                "field": {"type": "string"},
-                "value": {"type": "string"}
+                "customer_id": {
+                    "type": "string"
+                },
+                "field": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
             },
-            "required": ["customer_id", "field", "value"]
+            "required": ["customer_id", "field", "value"],
+            "additionalProperties": False
         },
         "risk": "WRITE",
         "function": update_crm
     },
 
     "generate_report": {
-        "description": "Generate a business operations report.",
+        "description": "Generate a business operations report using a title and collected business data.",
         "schema": {
             "type": "object",
             "properties": {
-                "report_type": {"type": "string"},
-                "month": {"type": "string"}
+                "title": {
+                    "type": "string",
+                    "description": "Title of the report"
+                },
+                "data": {
+                    "type": "object",
+                    "description": "Business data to include in the report"
+                }
             },
-            "required": ["report_type"]
+            "required": ["title", "data"],
+            "additionalProperties": False
         },
         "risk": "READ",
         "function": generate_report
@@ -92,19 +117,29 @@ TOOL_REGISTRY = {
         "schema": {
             "type": "object",
             "properties": {
-                "base_currency": {"type": "string"},
-                "target_currency": {"type": "string"}
+                "base_currency": {
+                    "type": "string"
+                },
+                "target_currency": {
+                    "type": "string"
+                }
             },
-            "required": ["base_currency", "target_currency"]
+            "required": ["base_currency", "target_currency"],
+            "additionalProperties": False
         },
         "risk": "READ",
         "function": fetch_live_data
     }
+
 }
+
+
 def get_tool_list():
+
     tool_list = []
 
     for tool_name, tool_info in TOOL_REGISTRY.items():
+
         tool_list.append({
             "name": tool_name,
             "description": tool_info["description"],
